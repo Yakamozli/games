@@ -1,0 +1,129 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>极光对拍</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;background:#060c24;color:white;font:500 clamp(14px,min(2vw,3.4vh),38px) system-ui,sans-serif;overflow:hidden;color-scheme:light dark;--bg:#08172be6;--ink:#fff;--line:#ffffff45}
+@media(prefers-color-scheme:light){body{--bg:#f5fcfff2;--ink:#102041;--line:#21365a44}}
+canvas,main{position:fixed;inset:0;width:100%;height:100%}
+canvas{touch-action:pinch-zoom}main{pointer-events:none;padding:max(2vh,env(safe-area-inset-top)) max(3vw,env(safe-area-inset-right)) max(2vh,env(safe-area-inset-bottom)) max(3vw,env(safe-area-inset-left));display:flex;flex-direction:column;justify-content:space-between}
+button{font:inherit;font-weight:600;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9em;padding:.54em 1em;min-height:42px;cursor:pointer;pointer-events:auto;touch-action:manipulation}
+button:active{transform:scale(.95)}button:focus-visible{outline:3px solid orange}
+nav,footer,.row{display:flex;align-items:center;gap:.55em;flex-wrap:wrap}nav{justify-content:flex-end}footer,.row{justify-content:center}section{pointer-events:auto;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;max-height:71%;width:min(92%,32em);overflow:auto;padding:1.3em;background:var(--bg);color:var(--ink);border-radius:1.6em;border:1px solid var(--line);box-shadow:0 12px 65px #02081455}
+h1{font-size:2.4em;letter-spacing:.13em;margin:.1em 0}p{line-height:1.7;margin:.55em 0 1em}small{font-size:.78em;letter-spacing:.14em} .primary{background:#71f8db;color:#062139;border-color:transparent}
+[hidden]{display:none!important}aside,#toast{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);padding:.6em 1em;border-radius:2em;background:#021128e8;color:white;text-align:center;width:max-content;max-width:90%;pointer-events:none}aside{display:none}
+@media(max-aspect-ratio:1/1){main,canvas{height:76vw;top:calc(50% - 38vw)}aside{display:block;bottom:2%}}
+@media(max-width:620px),(max-height:390px){body{font-size:12px}section{padding:.65em}h1{font-size:1.65em}button{padding:.45em .8em;min-height:32px}p{margin:.3em 0 .55em}}
+</style>
+<canvas></canvas><main><nav><button id="settings">设置</button><button id="fs">全屏</button></nav><section id="menu"><small>POLAR RALLY　/　01</small><h1 id="title">极光对拍</h1><p id="desc">左右各守半场，滑动球拍把冰球打进对方球门。<br>先拿到 5 分获胜。</p>
+<div class="row"><button class="primary" id="one">单人挑战</button><button id="two">同屏双人</button><button id="again" hidden>继续比赛</button></div></section>
+<footer id="foot"><button id="level"></button><button id="sound"></button><button id="help">玩法</button></footer>
+<section hidden id="info" style="z-index:4;max-height:86%;opacity:1"><small>极光对拍　/　设置</small><h2>创作者　李小木吖</h2><p>左右半场各自滑动，先得 5 分获胜。<br>标准蓝牙手柄可使用左摇杆移动，A 继续，菜单键暂停。<br>仅限驻车体验 · 进度与偏好保存在本机</p><button class="primary" id="back">返回</button></section></main><aside>请横屏或展开窗口体验</aside><div hidden id="toast"></div>
+<script>
+const $=id=>document.getElementById(id),c=document.querySelector('canvas'),g=c.getContext('2d'),mq=matchMedia('(prefers-color-scheme:dark)'),PI=Math.PI,T=PI*2,{sin,cos,random:R}=Math,clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
+let w,h,u,dark=mq.matches,time=0,last=0,tid,prev=[],key='极光对拍-v1',s
+try{s=JSON.parse(localStorage.getItem(key))}catch{}
+function save(){try{localStorage.setItem(key,JSON.stringify(s))}catch{}}
+function msg(m){clearTimeout(tid);$('toast').hidden=false;$('toast').textContent=m;tid=setTimeout(()=>$('toast').hidden=true,2600)}
+$('fs').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{msg('暂时无法全屏，可在当前窗口继续体验')}}
+document.onfullscreenchange=()=>{$('fs').textContent=document.fullscreenElement?'还原':'全屏';resize()}
+function resize(){let r=c.getBoundingClientRect(),q=Math.min(devicePixelRatio||1,2100/r.width,1280/r.height);w=c.width=Math.max(1,Math.round(r.width*q));h=c.height=Math.max(1,Math.round(r.height*q));u=Math.min(h,w*.7);layout()}
+function point(e){let r=c.getBoundingClientRect();return [(e.clientX-r.left)*w/r.width,(e.clientY-r.top)*h/r.height]}
+function dot(x,y,r,col){g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,T);g.fill()}
+function glow(x,y,r,color){let a=g.createRadialGradient(x,y,0,x,y,r);a.addColorStop(0,color);a.addColorStop(1,color.slice(0,7)+'00');dot(x,y,r,a)}
+function line(x,y,X,Y,color,b){g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.strokeStyle=color;g.lineWidth=b;g.stroke()}
+function grad(y,Y,...colors){let a=g.createLinearGradient(0,y,0,Y);colors.forEach((v,i)=>a.addColorStop(i/(colors.length-1),v));return a}
+function pad(){if(!$("info").hidden)return;let a;try{a=navigator.getGamepads?.()}catch{return}if(!a)return;let n=0;for(let p of a)if(p){if(p.mapping!=='standard'){if(!prev[p.index])msg('请使用标准模式蓝牙手柄或触屏');prev[p.index]=[1];continue}let b=p.buttons.map(v=>v.pressed);control(n++,p.axes,b.map((v,i)=>v&&!prev[p.index]?.[i]),b);prev[p.index]=b}}
+addEventListener('gamepaddisconnected',e=>prev[e.gamepad.index]=null)
+function loop(now){requestAnimationFrame(loop);if(document.hidden)return;let dt=last?Math.min(.05,(now-last)/1000):0;last=now;time+=dt;pad();frame(dt)}
+addEventListener('resize',resize);mq.addListener(()=>{dark=mq.matches;resize()})
+document.addEventListener('visibilitychange',()=>{last=0;if(document.hidden)save();visibility(document.hidden)})
+addEventListener('pagehide',save);setInterval(save,2000)
+let returning=false
+$('settings').onclick=()=>{returning=typeof paused!=='undefined'&&!paused;if(returning)pause(true);$('info').hidden=false;document.querySelectorAll('main > :not(#info)').forEach(el=>el.style.visibility='hidden')}
+$('back').onclick=()=>{$('info').hidden=true;document.querySelectorAll('main > :not(#info)').forEach(el=>el.style.visibility='');if(returning)pause(false)}
+s=s||{level:1,sound:true,live:false}
+let streak=0,goal=0,goalTeam=0,paused=true,L,A,B,H,W,r,k,trail=[],dust=[],hands={},ac,sky,showHelp=false
+const cyan='#40f9fb',pink='#ff547f',white='#ffffff'
+function layout(){
+ L=w*.047;A=Math.max(h*.16,Math.min(h*.24,55*w/innerWidth));B=h*.94;H=B-A;W=w-2*L;r=Math.min(.066*u,W*.06);k=r*.45;trail=[];dust=[]
+ sky=document.createElement('canvas');sky.width=w;sky.height=h;let b=sky.getContext('2d')
+ b.fillStyle=grad(0,h,...(dark?['#04071c','#0a1132','#030718']:['#152956','#223563','#141b40']));b.fillRect(0,0,w,h)
+ for(let i=0;i<950;i++){b.fillStyle='rgba(184,221,255,'+R()*.52+')';b.fillRect(R()*w,R()*h,R()*u*.003,u*.002)}
+ for(let j=0;j<2;j++){b.strokeStyle=j?'#fa5d9d13':'#60ffff16';b.lineWidth=u*.0018;for(let i=0;i<65;i++){b.beginPath();for(let x=0;x<=w;x+=6)b.lineTo(x,h*(.5+.21*sin(x/w*5+j*3+i*.022)+i*.004));b.stroke()}}
+}
+function fx(freq){if(!s.sound||!ac||ac.state!='running')return;let o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime;o.frequency.value=freq;o.frequency.exponentialRampToValueAtTime(freq*.5,t+.14);a.gain.setValueAtTime(.12,t);a.gain.exponentialRampToValueAtTime(.001,t+.15);o.connect(a).connect(ac.destination);o.start();o.stop(t+.16)}
+function unlock(){try{ac=ac||new AudioContext();ac.resume()}catch{}}
+function ui(){
+ $('level').textContent='难度 · '+['轻松','标准','高手'][s.level];$('sound').textContent=s.sound?'音效开':'音效关'
+ $('menu').hidden=$('foot').hidden=!paused;$('pause').hidden=paused;$('again').hidden=!s.live
+ $('title').textContent=showHelp?'对拍指南':s.live?'暂停中':s.end||'极光对拍'
+ $('desc').innerHTML=showHelp?'单人守左侧，双人各守一边。触摸半场控制球拍，快速挥拍加速，攻入亮色门线得分。<br>标准蓝牙手柄用左摇杆移动，A 单人或继续，X 双人，菜单键暂停。':s.live?'当前比分　'+s.score.join('  ∶  ')+'　·　选择单人或双人将重新开局':(s.end?'本局 '+s.score.join(' ∶ ')+'　·　':'')+'滑动球拍，把冰球打进对方球门。先得 5 分获胜。<br>单人守左侧，双人各守一边。仅限驻车体验。'
+ $('help').textContent=showHelp?'收起':'玩法'
+}
+let stopBtn=document.createElement('button');stopBtn.id='pause';stopBtn.textContent='暂停';$('fs').before(stopBtn)
+function pause(v){paused=v;hands={};showHelp=false;ui();save()}
+function serve(dir){s.ball={x:.5,y:.5,vx:dir*.72,vy:(R()-.5)*.75};s.wait=1.35;trail=[];s.p=[.16,.84].map(x=>({x,y:.5,X:x,Y:.5}))}
+function start(duo){goal=streak=0;unlock();Object.assign(s,{duo,score:[0,0],live:true,end:''});serve(-1);pause(false)}
+$('one').onclick=()=>start(false);$('two').onclick=()=>start(true);$('pause').onclick=()=>pause(true);$('again').onclick=()=>{unlock();pause(false)}
+$('level').onclick=()=>{s.level=(s.level+1)%3;ui()};$('help').onclick=()=>{showHelp=!showHelp;ui()};$('sound').onclick=()=>{unlock();s.sound=!s.sound;ui();fx(540)}
+function target(e){let i=hands[e.pointerId];if(i==null||paused)return;let [x,y]=point(e),p=s.p[i];p.X=(x-L)/W;p.Y=(y-A)/H}
+c.onpointerdown=e=>{if(paused)return;let i=s.duo?+(point(e)[0]>w/2):0;if(i&&!s.duo)return;hands[e.pointerId]=i;c.setPointerCapture(e.pointerId);target(e)}
+c.onpointermove=target;c.onpointercancel=c.onpointerup=e=>delete hands[e.pointerId]
+function control(i,a,b){if(b[9]&&s.live)return pause(!paused);if(paused){if(b[0])s.live?pause(false):start(false);else if(b[2])start(true);return}if(i>1||i&&!s.duo)return;let p=s.p[i];if(Math.abs(a[0])>.12)p.X=p.x+a[0]*.08;if(Math.abs(a[1])>.12)p.Y=p.y+a[1]*.13}
+function burst(x,y,col){for(let j=0;j<22;j++)dust.push([x,y,(R()-.5)*u,(R()-.5)*u,.42,col])}
+function step(dt){
+ let b=s.ball
+ for(let [i,p] of s.p.entries()){
+ let bot=i&&!s.duo
+ if(bot){p.X=b.vx>0?clamp(b.x+.08,.68,.89):.84;p.Y=b.vx>0?b.y+sin(time*4)*[.14,.075,.025][s.level]:.5}
+ p.X=clamp(p.X,i*.5+r/W,(i+1)*.5-r/W);p.Y=clamp(p.Y,r/H,1-r/H)
+ let dx=(p.X-p.x)*W,dy=(p.Y-p.y)*H,f=Math.min(1,dt*H*(bot?[.64,1.05,1.55][s.level]:3.8)/(Math.hypot(dx,dy)||1));p.x+=dx*f/W;p.y+=dy*f/H;p.vx=dx*f/H/dt;p.vy=dy*f/H/dt
+ }
+ if(s.wait>0){s.wait-=dt;return}
+ b.x+=b.vx*dt*H/W;b.y+=b.vy*dt
+ if(b.y<k/H||b.y>1-k/H){b.y=clamp(b.y,k/H,1-k/H);b.vy*=-1;fx(240)}
+ if(b.x<k/W||b.x>1-k/W){
+ if(Math.abs(b.y-.5)<.235){let i=+(b.x<.5);s.score[i]++;goal=1;goalTeam=i;streak=0;burst(L+b.x*W,A+b.y*H,i?pink:cyan);fx(980);if(s.score[i]>=5){s.end=(i?s.duo?'红方':'电脑':s.duo?'蓝方':'你')+'赢了！';s.live=false;pause(true)}else serve(i?1:-1);save();return}
+ b.vx*=-1;b.x=clamp(b.x,k/W,1-k/W);fx(280)}
+ for(let [i,p] of s.p.entries()){
+ let x=(b.x-p.x)*W,y=(b.y-p.y)*H,d=Math.hypot(x,y)
+ if(d>=r+k)continue; if((i===0&&b.x<p.x&&p.x*W<r*2+k*2)||(i===1&&b.x>p.x&&(1-p.x)*W<r*2+k*2)){x=i?-r:r;y=0;d=r}
+ let nx=d?x/d:i?-1:1,ny=d?y/d:0
+ b.x=p.x+nx*(r+k+.1)/W;b.y=p.y+ny*(r+k+.1)/H
+ if((b.vx-p.vx)*nx+(b.vy-p.vy)*ny<0){
+ let speed=clamp(Math.hypot(b.vx,b.vy)*1.05+.15*Math.hypot(p.vx,p.vy),.89,2.35)
+ b.vy=clamp(ny*speed+.22*p.vy,-speed*.92,speed*.92);b.vx=(i?-1:1)*Math.sqrt(speed**2-b.vy**2)
+ streak++;burst(L+b.x*W,A+b.y*H,i?pink:cyan);fx(490)}
+ }}
+function frame(dt){
+ if(!paused&&dt){let n=Math.ceil(dt*180);for(let i=0;i<n&&!paused;i++)step(dt/n)}
+ g.drawImage(sky,0,0);
+ for(let n=0;n<2;n++){
+ let color=n?pink:cyan;g.strokeStyle=color+'2b';g.lineWidth=.0015*u
+ for(let j=0;j<8;j++){g.beginPath();for(let x=0;x<w+10;x+=9)g.lineTo(x,h*(.53+.16*sin(x/w*5+n*3+time*.35+j*.07)+.04*cos(x/w*11-time*.25)));g.stroke()}
+ }
+ g.lineCap='round';let mid=A+H/2
+ for(let i=0;i<2;i++){let x=i?w-L:L,col=i?pink:cyan
+ glow(x,mid,H*.7,col+'49')
+ g.shadowColor=col;g.shadowBlur=u*.018
+ for(let j of [A,B]){line(x,j,w/2,j,col,u*.005);line(x,j,x,mid+Math.sign(j-mid)*H*.235,col,u*.006)}
+ line(x,mid-H*.227,x,mid+H*.227,col+'77',u*.017);g.shadowBlur=0
+ g.font='bold '+u*.079+'px sans-serif';g.textAlign='center';g.fillStyle=col;g.fillText(s.score?.[i]||0,(w/h>2.35?w*.5:w*.27)+(i?1:-1)*u*.09,h*.115)
+ let p=s.p?.[i]||{x:i?.84:.16,y:.5},X=L+p.x*W,Y=A+p.y*H
+ glow(X,Y,r*2,col+'aa');dot(X,Y,r,col);dot(X,Y,r*.90,'#08152f');dot(X,Y,r*.75,col+'88');dot(X,Y,r*.6,col);dot(X,Y,r*.52,'#102341');glow(X-r*.14,Y-r*.18,r*.55,col+'aa')
+ }
+ line(w/2,A,w/2,B,'#ccedff55',2);g.beginPath();g.arc(w/2,mid,H*.17,0,T);g.stroke()
+ let b=s.ball||{x:.5,y:.5},x=L+b.x*W,y=A+b.y*H
+ if(!paused){trail.push([x,y]);if(trail.length>15)trail.shift()}
+ trail.forEach(([X,Y],i)=>dot(X,Y,k*i/16,'#fff9b42a'));glow(x,y,k*3,'#ffee8c');dot(x,y,k,'#fff7c0');dot(x,y,k*.72,white)
+ if(!paused){
+ goal=Math.max(0,goal-dt)
+ if(goal>0){g.globalAlpha=goal*.6;glow(goalTeam?w:0,mid,W*.7,goalTeam?pink:cyan);g.globalAlpha=1}
+ g.font='bold '+u*.042+'px sans-serif';g.fillStyle='#ffffffbf';g.fillText(streak>0?'连续对拍  × '+streak:'先得 5 分',w*.50,mid+H*.31)
+ }
+ if(!paused&&s.wait>0){g.fillStyle=white;g.font='bold '+u*.05+'px sans-serif';g.fillText(goal>.15?(goalTeam?'红方 +1':'蓝方 +1'):s.wait>.7?'准备':'开球',w/2,mid-H*.075)}
+ dust=dust.filter(p=>{p[0]+=p[2]*dt;p[1]+=p[3]*dt;p[4]-=dt;dot(p[0],p[1],Math.max(0,p[4]*u*.012),p[5]);return p[4]>0})
+}
+function visibility(hide){hands={};if(ac)hide?ac.suspend():ac.resume()}
+ui();resize();requestAnimationFrame(loop)
+
+</script></html>
